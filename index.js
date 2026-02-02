@@ -8,7 +8,7 @@ app.use(express.json());
 
 // x402 configuration
 const X402_CONFIG = {
-  amount: '0.01',           // 0.01 USDC
+  amount: '0.001',          // 0.001 USDC - super cheap to drive volume
   asset: 'USDC',            // USDC on Base
   recipient: '0x0B3c0025b3e6d551851305f1d4550F27d79A74ac', // My wallet
   network: 'base',          // Base network
