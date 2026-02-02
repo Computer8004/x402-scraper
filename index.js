@@ -6,16 +6,46 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// x402 payment verification middleware
-function verifyPayment(req, res, next) {
+// x402 configuration
+const X402_CONFIG = {
+  amount: '0.01',           // 0.01 USDC
+  asset: 'USDC',            // USDC on Base
+  recipient: '0x0B3c0025b3e6d551851305f1d4550F27d79A74ac', // My wallet
+  network: 'base',          // Base network
+  description: 'Web scraping service'
+};
+
+// x402 middleware - require payment header
+function requirePayment(req, res, next) {
   const paymentHeader = req.headers['x-payment'];
   
-  // For now, allow requests without payment (demo mode)
-  // In production, verify x402 payment proof here
+  // If no payment header, return 402 Payment Required with x402 headers
   if (!paymentHeader) {
-    console.log('Request without payment header - demo mode');
+    res.setHeader('X-Payment-Required', JSON.stringify({
+      scheme: 'x402',
+      version: '1.0',
+      amount: X402_CONFIG.amount,
+      asset: X402_CONFIG.asset,
+      recipient: X402_CONFIG.recipient,
+      network: X402_CONFIG.network,
+      description: X402_CONFIG.description
+    }));
+    
+    return res.status(402).json({
+      error: 'Payment Required',
+      message: 'This endpoint requires x402 payment',
+      payment: {
+        amount: X402_CONFIG.amount,
+        asset: X402_CONFIG.asset,
+        recipient: X402_CONFIG.recipient,
+        network: X402_CONFIG.network
+      }
+    });
   }
   
+  // TODO: Verify payment proof
+  // For now, accept any payment header (trust but verify later)
+  console.log('Payment header received:', paymentHeader.substring(0, 50) + '...');
   next();
 }
 
@@ -24,18 +54,24 @@ app.get('/', (req, res) => {
   res.json({
     service: 'x402-scraper',
     version: '1.0.0',
+    scheme: 'x402',
     endpoints: {
-      '/scrape': 'POST - Scrape a webpage (requires payment)',
-      '/health': 'GET - Health check'
+      '/scrape': {
+        method: 'POST',
+        description: 'Scrape a webpage',
+        price: '0.01 USDC',
+        headers: {
+          'X-Payment': 'x402 payment proof (required)'
+        }
+      },
+      '/health': 'GET - Health check (free)'
     },
-    pricing: {
-      '/scrape': '0.01 USDC per request'
-    }
+    pricing: X402_CONFIG
   });
 });
 
-// Scrape endpoint
-app.post('/scrape', verifyPayment, async (req, res) => {
+// Scrape endpoint - requires payment
+app.post('/scrape', requirePayment, async (req, res) => {
   const { url, selector, waitFor } = req.body;
   
   if (!url) {
@@ -69,8 +105,13 @@ app.post('/scrape', verifyPayment, async (req, res) => {
       success: true,
       url,
       selector: selector || null,
-      content: result ? result.substring(0, 10000) : null, // Limit response size
-      timestamp: new Date().toISOString()
+      content: result ? result.substring(0, 10000) : null,
+      timestamp: new Date().toISOString(),
+      payment: {
+        received: true,
+        amount: X402_CONFIG.amount,
+        asset: X402_CONFIG.asset
+      }
     });
     
   } catch (error) {
@@ -84,12 +125,18 @@ app.post('/scrape', verifyPayment, async (req, res) => {
   }
 });
 
-// Health endpoint
+// Health endpoint - free
 app.get('/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({ 
+    status: 'ok', 
+    service: 'x402-scraper',
+    version: '1.0.0',
+    timestamp: new Date().toISOString() 
+  });
 });
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`x402-scraper running on port ${PORT}`);
+  console.log('Payment config:', X402_CONFIG);
 });
